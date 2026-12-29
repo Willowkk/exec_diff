@@ -1,0 +1,10 @@
+{
+  "format": "callwatch/1",
+  "pid": 1000,
+  "tid": 1000,
+  "hits": [
+    {"index": 1, "count": 2, "frames": [{"function": "run_step"}, {"function": "forward"}]},
+    {"index": 2, "count": 2, "frames": [{"function": "run_step"}, {"function": "backward"}]},
+    {"index": 3, "count": 1, "frames": [{"function": "run_step"}, {"function": "save"}]}
+  ]
+}

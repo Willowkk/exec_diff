@@ -1,0 +1,199 @@
+{
+  "thread_matcher": "MatchThreadByStackSet",
+  "execution_matcher": "MatchExecutionByStackSet",
+  "spec": {
+    "metric_ids": [
+      "callwatch_stack_distance",
+      "callwatch_call_order_distance",
+      "nsys_structure_distance"
+    ],
+    "weights": [0.4, 0.3, 0.3]
+  },
+  "result": {
+    "a": [
+      {
+        "callwatch": {
+          "thread_id2stack_sets": {
+            "1000:1000": {
+              "stack_counts": {
+                "run_step -> forward": 2,
+                "run_step -> backward": 2,
+                "run_step -> save": 1
+              },
+              "stack_seq": [
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> save"
+              ]
+            },
+            "1000:1001": {
+              "stack_counts": {
+                "worker -> load_batch": 2
+              },
+              "stack_seq": [
+                "worker -> load_batch",
+                "worker -> load_batch"
+              ]
+            }
+          }
+        },
+        "nsys": {
+          "row2timeline_data": {
+            "thread:1000:1000": [
+              "cudaMalloc",
+              "cudaMemcpyAsync",
+              "cudaLaunchKernel",
+              "cudaLaunchKernel",
+              "cudaStreamSynchronize"
+            ],
+            "thread:1000:1001": [
+              "osrt:pread",
+              "osrt:pread"
+            ],
+            "raw:9001": [
+              "gpu:kernel_summary"
+            ]
+          }
+        }
+      },
+      {
+        "callwatch": {
+          "thread_id2stack_sets": {
+            "1010:1010": {
+              "stack_counts": {
+                "run_step -> forward": 2,
+                "run_step -> backward": 2,
+                "run_step -> save": 1
+              },
+              "stack_seq": [
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> save"
+              ]
+            },
+            "1010:1011": {
+              "stack_counts": {
+                "worker -> load_batch": 2
+              },
+              "stack_seq": [
+                "worker -> load_batch",
+                "worker -> load_batch"
+              ]
+            }
+          }
+        },
+        "nsys": {
+          "row2timeline_data": {
+            "thread:1010:1010": [
+              "cudaMalloc",
+              "cudaMemcpyAsync",
+              "cudaLaunchKernel",
+              "cudaLaunchKernel",
+              "cudaStreamSynchronize"
+            ],
+            "thread:1010:1011": [
+              "osrt:pread",
+              "osrt:pread"
+            ]
+          }
+        }
+      }
+    ],
+    "b": [
+      {
+        "callwatch": {
+          "thread_id2stack_sets": {
+            "2000:2000": {
+              "stack_counts": {
+                "run_step -> forward": 2,
+                "run_step -> backward": 2,
+                "run_step -> save": 1
+              },
+              "stack_seq": [
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> save"
+              ]
+            },
+            "2000:2001": {
+              "stack_counts": {
+                "worker -> load_batch": 2
+              },
+              "stack_seq": [
+                "worker -> load_batch",
+                "worker -> load_batch"
+              ]
+            }
+          }
+        },
+        "nsys": {
+          "row2timeline_data": {
+            "thread:2000:2000": [
+              "cudaMalloc",
+              "cudaMemcpyAsync",
+              "cudaLaunchKernel",
+              "cudaLaunchKernel",
+              "cudaStreamSynchronize"
+            ],
+            "thread:2000:2001": [
+              "osrt:pread",
+              "osrt:pread"
+            ]
+          }
+        }
+      },
+      {
+        "callwatch": {
+          "thread_id2stack_sets": {
+            "2010:2010": {
+              "stack_counts": {
+                "run_step -> forward": 3,
+                "run_step -> backward": 2,
+                "run_step -> save": 1
+              },
+              "stack_seq": [
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> forward",
+                "run_step -> backward",
+                "run_step -> forward",
+                "run_step -> save"
+              ]
+            },
+            "2010:2011": {
+              "stack_counts": {
+                "worker -> load_batch": 2
+              },
+              "stack_seq": [
+                "worker -> load_batch",
+                "worker -> load_batch"
+              ]
+            }
+          }
+        },
+        "nsys": {
+          "row2timeline_data": {
+            "thread:2010:2010": [
+              "cudaMalloc",
+              "cudaMemcpyAsync",
+              "cudaLaunchKernel",
+              "cudaLaunchKernel",
+              "cudaLaunchKernel",
+              "cudaStreamSynchronize"
+            ],
+            "thread:2010:2011": [
+              "osrt:pread",
+              "osrt:pread"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "format": "nsys-timeline/1",
+  "threads": {
+    "2010:2010": [
+      "cudaMalloc",
+      "cudaMemcpyAsync",
+      "cudaLaunchKernel",
+      "cudaLaunchKernel",
+      "cudaLaunchKernel",
+      "cudaStreamSynchronize"
+    ]
+  }
+}

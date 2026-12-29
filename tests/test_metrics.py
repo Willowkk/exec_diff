@@ -1,0 +1,157 @@
+"""Tests for FeaturewiseGini, StructuralDiff symmetry, Scalar stats, and Dot."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from exec_diff import (
+    ComparableFeature,
+    MetricValue,
+    MultiSetFeature,
+    dot,
+    dot_outcome,
+    featurewise_gini,
+    is_rp_expr_available,
+    scalar_cv,
+    scalar_mean,
+    scalar_stddev,
+    structural_diff,
+    summarize_metric_values,
+)
+
+
+class TestFeaturewiseGini:
+    def test_identical_and_empty_and_disjoint(self) -> None:
+        empty = MultiSetFeature.empty()
+        out0 = featurewise_gini([empty, empty])
+        assert out0.is_ok and out0.value == MetricValue.distance(0.0)
+
+        same = MultiSetFeature.from_counts({"a": 3, "b": 1})
+        out1 = featurewise_gini([same, same, same])
+        assert out1.is_ok and out1.value == MetricValue.distance(0.0)
+
+        d1 = MultiSetFeature.from_counts({"a": 5})
+        d2 = MultiSetFeature.from_counts({"b": 1})
+        out2 = featurewise_gini([d1, d2])
+        assert out2.is_ok and out2.value == MetricValue.distance(1.0)
+
+    def test_equal_feature_weight_and_symmetry(self) -> None:
+        # High-frequency feature "hot" matches (0.0); low-frequency "rare" differs (1.0) -> 0.5
+        f1 = MultiSetFeature.from_counts({"hot": 10000, "rare": 1})
+        f2 = MultiSetFeature.from_counts({"hot": 10000})
+        o12 = featurewise_gini([f1, f2])
+        o21 = featurewise_gini([f2, f1])
+        assert o12.is_ok and o12.value is not None
+        assert o21.is_ok and o21.value is not None
+        assert math.isclose(o12.value.value, 0.5, abs_tol=1e-12)
+        assert o12.value == o21.value
+
+    def test_rejects_fewer_than_2_samples(self) -> None:
+        out = featurewise_gini([MultiSetFeature.from_counts({"a": 1})])
+        assert not out.is_ok
+
+
+@pytest.mark.skipif(not is_rp_expr_available(), reason="lixinqi/rp_expr not installed")
+class TestStructuralDiff:
+    def test_exact_swap_and_permutation_symmetry_including_long_sequences(self) -> None:
+        cases = [
+            (("a", "b", "c", "a", "b"), ("b", "c", "a", "b", "d")),
+            (("x", "y", "x", "y", "z"), ("z", "x", "y", "z", "x", "y")),
+            (
+                ("cudaMalloc", "cudaLaunchKernel", "cudaLaunchKernel", "cudaFree"),
+                (
+                    "cudaMalloc",
+                    "cudaMemcpyAsync",
+                    "cudaLaunchKernel",
+                    "cudaLaunchKernel",
+                    "cudaStreamSynchronize",
+                ),
+            ),
+            # Long repetitive sequences that previously exposed body-order asymmetry in rp_expr
+            (
+                tuple(f"e{i % 7}" for i in range(40)),
+                tuple(f"e{(i * 3 + 1) % 7}" for i in range(45)),
+            ),
+            ((), ("a", "b", "a", "b")),
+            ((), ()),
+        ]
+        for s1, s2 in cases:
+            o12 = structural_diff((s1, s2))
+            o21 = structural_diff((s2, s1))
+            assert o12.is_ok and o12.value is not None
+            assert o21.is_ok and o21.value is not None
+            assert o12.value.value == o21.value.value
+
+    def test_distinguishes_order_even_with_equal_counts(self) -> None:
+        s1 = ("a", "b", "a", "b", "a", "b")
+        s2 = ("a", "a", "a", "b", "b", "b")
+        o_same = structural_diff((s1, s1))
+        o_diff = structural_diff((s1, s2))
+        assert o_same.is_ok and o_same.value == MetricValue.distance(0.0)
+        assert o_diff.is_ok and o_diff.value is not None and o_diff.value.value > 0.0
+
+
+class TestScalarAndDotHelpers:
+    def test_scalar_stats_and_summarize(self) -> None:
+        feats = [
+            ComparableFeature.float_feature(10.0, unit="ms"),
+            ComparableFeature.float_feature(20.0, unit="ms"),
+        ]
+        m = scalar_mean(feats)
+        sd = scalar_stddev(feats)
+        cv = scalar_cv(feats)
+        assert m.is_ok and m.value == MetricValue.smaller_is_better(15.0, unit="ms")
+        assert sd.is_ok and sd.value == MetricValue.smaller_is_better(5.0, unit="ms")
+        assert cv.is_ok and cv.value is not None
+        assert math.isclose(cv.value.value, 5.0 / 15.0, abs_tol=1e-12)
+        assert cv.value.unit is None
+
+        zero_cv = scalar_cv(
+            [ComparableFeature.float_feature(0.0), ComparableFeature.float_feature(0.0)]
+        )
+        assert zero_cv.is_ok and zero_cv.value == MetricValue.smaller_is_better(0.0)
+
+        stats = summarize_metric_values([MetricValue.distance(0.2), MetricValue.distance(0.6)])
+        assert stats.count == 2
+        assert math.isclose(stats.mean.value, 0.4, abs_tol=1e-12)
+        assert math.isclose(stats.stddev, 0.2, abs_tol=1e-12)
+
+    def test_dot_general_tag_contract_and_error_branches(self) -> None:
+        assert math.isclose(
+            dot([MetricValue.distance(0.2), MetricValue.distance(0.8)], [1.0, 3.0]),
+            0.65,
+            abs_tol=1e-12,
+        )
+        assert math.isclose(
+            dot([MetricValue.similarity(0.5), MetricValue.similarity(1.0)], [0.5, 0.5]),
+            0.75,
+            abs_tol=1e-12,
+        )
+        assert math.isclose(
+            dot(
+                [
+                    MetricValue.bigger_is_better(100.0, unit="tok/s"),
+                    MetricValue.bigger_is_better(300.0, unit="tok/s"),
+                ],
+                [0.25, 0.75],
+            ),
+            250.0,
+            abs_tol=1e-12,
+        )
+
+        # Mixed tags rejected
+        mixed = dot_outcome(
+            [MetricValue.distance(0.2), MetricValue.similarity(0.8)],
+            [0.5, 0.5],
+        )
+        assert not mixed.is_ok
+
+        # Zero weight sum rejected
+        zero_w = dot_outcome([MetricValue.distance(0.2)], [0.0])
+        assert not zero_w.is_ok
+
+        # Negative weight rejected
+        neg_w = dot_outcome([MetricValue.distance(0.2), MetricValue.distance(0.3)], [-0.5, 1.5])
+        assert not neg_w.is_ok

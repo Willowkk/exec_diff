@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exec-diff"
+version = "0.1.0"
+description = "Symmetric white-box A/B execution diff evaluator"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+rp-expr = [
+    "rp-expr @ git+https://github.com/lixinqi/rp_expr.git@2433e6553d2d6133d18c15eb533736ce6dd0952d",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[project.scripts]
+exec-diff = "exec_diff.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+mypy_path = "src"
+packages = ["exec_diff"]
+
+[[tool.mypy.overrides]]
+module = ["rp_expr", "rp_expr.*"]
+ignore_missing_imports = true
