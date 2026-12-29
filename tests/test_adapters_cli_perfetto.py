@@ -236,6 +236,49 @@ class TestAdapters:
         assert prepared.callwatch.thread_id2stack_sets[(100, 101)] == CallwatchThreadData.empty()
         assert prepared.nsys.thread_timelines()[(100, 102)] == ()
 
+    def test_prepare_exec_result_mismatched_pid_falls_back_cleanly(self, tmp_path: Path) -> None:
+        cw_path = tmp_path / "a_0_callwatch.json"
+        nsys_db = tmp_path / "a_0.sqlite"
+        cw_path.write_text(
+            json.dumps(
+                {
+                    "format": "callwatch/1",
+                    "hits": [
+                        {"pid": 999, "tid": 999, "count": 1, "frames": [{"function": "step"}]}
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        _create_cupti_sqlite(nsys_db, pid=500, tid=500)
+
+        prepared = prepare_exec_result_from_files(cw_path, nsys_db, nsys_mode="canonical_cuda")
+        assert (500, 500) in prepared.nsys.thread_timelines()
+        assert (999, 999) in prepared.callwatch.thread_id2stack_sets
+        assert prepared.callwatch.thread_id2stack_sets[(500, 500)] == CallwatchThreadData.empty()
+        assert prepared.nsys.thread_timelines()[(999, 999)] == ()
+
+    def test_discover_request_symmetric_nsys_mode_detection(self, tmp_path: Path) -> None:
+        cw_payload = json.dumps(
+            {
+                "format": "callwatch/1",
+                "pid": 500,
+                "tid": 500,
+                "hits": [{"index": 1, "count": 1, "frames": [{"function": "step"}]}],
+            }
+        )
+        nsys_json = json.dumps(
+            {"format": "nsys-timeline/1", "threads": {"500:500": ["cudaMalloc", "cudaFree"]}}
+        )
+        for i in range(2):
+            (tmp_path / f"a_{i}_callwatch.json").write_text(cw_payload, encoding="utf-8")
+            (tmp_path / f"a_{i}_nsys.json").write_text(nsys_json, encoding="utf-8")
+            (tmp_path / f"b_{i}_callwatch.json").write_text(cw_payload, encoding="utf-8")
+            _create_nvtx_sqlite(tmp_path / f"b_{i}.sqlite", pid=600 + i, tid=600 + i)
+
+        _multi, _spec, mode = discover_request_from_dir(tmp_path)
+        assert mode == "canonical_cuda"
+
 
 @pytest.mark.skipif(not is_rp_expr_available(), reason="lixinqi/rp_expr not installed")
 class TestCliAndReporting:

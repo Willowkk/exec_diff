@@ -14,6 +14,7 @@ from .execution_data import (
     MultiExecution,
     Pair,
     ThreadId,
+    is_strict_number,
 )
 from .execution_matching import (
     ExecutionDistanceData,
@@ -156,16 +157,9 @@ class TotalScores:
 
 
 @dataclass(frozen=True)
-class MetricEvaluation:
+class MetricEvaluation(MetricComputation):
     """Complete per-metric results plus shared `TotalScores`."""
 
-    metric_id: MetricId
-    a_value: MetricValue
-    b_value: MetricValue
-    ab_value: MetricValue
-    matched_threads: MatchedThreadMatrix
-    matched_executions: MatchedExecutionMatrix
-    distances: ExecutionDistanceData[ThreadDistanceEvidence]
     total_scores: TotalScores
 
     @classmethod
@@ -192,6 +186,8 @@ class MetricEvaluation:
             "a_value": self.a_value.to_dict(),
             "b_value": self.b_value.to_dict(),
             "ab_value": self.ab_value.to_dict(),
+            "matched_threads": self.matched_threads.to_dict(),
+            "matched_executions": self.matched_executions.to_dict(),
             "total_scores": self.total_scores.to_dict(),
             "distances": self.distances.to_dict(),
         }
@@ -320,6 +316,26 @@ def build_evaluation_report(
 
     if len(spec.metric_ids) == 0 or len(spec.metric_ids) != len(spec.weights):
         return EvaluationOutcome.err("Invalid spec: metric_ids/weights mismatch or empty")
+    if len(set(spec.metric_ids)) != len(spec.metric_ids):
+        return EvaluationOutcome.err("Invalid spec: metric_ids must be unique")
+    clean_weights: list[float] = []
+    for idx, weight in enumerate(spec.weights):
+        if not is_strict_number(weight):
+            return EvaluationOutcome.err(
+                f"Invalid spec: weights[{idx}] must be a finite non-negative number"
+            )
+        fweight = float(weight)
+        if not math.isfinite(fweight) or fweight < 0.0:
+            return EvaluationOutcome.err(
+                f"Invalid spec: weights[{idx}] must be finite and non-negative, got {weight!r}"
+            )
+        clean_weights.append(fweight)
+    try:
+        weight_sum = math.fsum(clean_weights)
+    except OverflowError:
+        return EvaluationOutcome.err("Invalid spec: weight sum is not representable")
+    if not math.isclose(weight_sum, 1.0, rel_tol=0.0, abs_tol=1e-9):
+        return EvaluationOutcome.err("Invalid spec: weights must sum to 1.0")
     if set(metrics.keys()) != set(spec.metric_ids):
         return EvaluationOutcome.err(
             f"Metric keys {sorted(metrics.keys())} do not match spec.metric_ids "

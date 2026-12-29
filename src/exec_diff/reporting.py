@@ -78,24 +78,39 @@ def discover_request_from_dir(
     a_cw, a_nsys = _discover_group_files(root, pattern=_GROUP_A_PATTERN)
     b_cw, b_nsys = _discover_group_files(root, pattern=_GROUP_B_PATTERN)
 
-    a_indices = sorted(set(a_cw) & set(a_nsys))
-    b_indices = sorted(set(b_cw) & set(b_nsys))
-    n = min(len(a_indices), len(b_indices))
+    for group_name, cw_files, nsys_files in (
+        ("A", a_cw, a_nsys),
+        ("B", b_cw, b_nsys),
+    ):
+        incomplete = sorted(set(cw_files) ^ set(nsys_files))
+        if incomplete:
+            raise ValueError(
+                f"Group {group_name} has incomplete callwatch/nsys execution pairs at indices "
+                f"{incomplete}"
+            )
+
+    a_indices = sorted(a_cw)
+    b_indices = sorted(b_cw)
+    if len(a_indices) != len(b_indices):
+        raise ValueError(
+            f"Group A and B must contain the same number of complete executions, "
+            f"got {len(a_indices)} and {len(b_indices)}"
+        )
+    n = len(a_indices)
     if n < 2:
         raise ValueError(
-            f"Need at least N=2 complete (callwatch + nsys) executions for both group A "
-            f"(found indices {a_indices}) and group B (found indices {b_indices}) in {root}"
+            f"Need at least N=2 complete executions for both group A "
+            f"(indices {a_indices}) and group B (indices {b_indices}) in {root}"
         )
-
-    a_indices = a_indices[:n]
-    b_indices = b_indices[:n]
 
     resolved_mode: NsysParseMode
     if nsys_mode is not None:
         resolved_mode = nsys_mode
     else:
-        sample_nsys = a_nsys[a_indices[0]].name.lower()
-        resolved_mode = "raw_threads" if sample_nsys.endswith(".json") else "canonical_cuda"
+        all_json = all(
+            p.name.lower().endswith(".json") for p in (*a_nsys.values(), *b_nsys.values())
+        )
+        resolved_mode = "raw_threads" if all_json else "canonical_cuda"
 
     a_execs = tuple(
         prepare_exec_result_from_files(a_cw[i], a_nsys[i], nsys_mode=resolved_mode)

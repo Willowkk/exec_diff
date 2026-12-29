@@ -452,6 +452,7 @@ def make_execution_pair_matcher(
     thread_cost_fn: ThreadPairCostFn,
     *,
     match_objects: BipartiteMatcher[ThreadId, ThreadId] = bipartite_match,
+    verify_symmetry: bool = True,
 ) -> MatchExecutionPair:
     """Bind a symmetric thread-pair distance into an orientation-symmetric `MatchExecutionPair`."""
 
@@ -498,6 +499,18 @@ def make_execution_pair_matcher(
                     return ThreadPairMatchOutcome.err(
                         f"Thread pair cost for ({tid_a!r}, {tid_b!r}) must be in [0, 1], got {c!r}"
                     )
+                if verify_symmetry:
+                    c_rev = float(thread_cost_fn(second_exec, tid_b, first_exec, tid_a))
+                    if (
+                        not math.isfinite(c_rev)
+                        or c_rev < 0.0
+                        or c_rev > 1.0
+                        or abs(c - c_rev) > _DIST_TOL
+                    ):
+                        return ThreadPairMatchOutcome.err(
+                            f"Thread pair cost must be symmetric for ({tid_a!r}, {tid_b!r}): "
+                            f"{c!r} vs {c_rev!r}"
+                        )
                 row.append(c)
             cost_matrix.append(row)
 
@@ -855,7 +868,7 @@ def match_thread_by_stack_set(
             raise ValueError(outcome.error or "FeaturewiseGini failed")
         return outcome.value.value
 
-    pair_matcher = make_execution_pair_matcher(_cost)
+    pair_matcher = make_execution_pair_matcher(_cost, verify_symmetry=False)
     return build_two_star_thread_matrix(input_executions, match_execution_pair=pair_matcher)
 
 
@@ -879,7 +892,10 @@ def match_thread_by_stack_seq(
             raise ValueError(outcome.error or "StructuralDiff failed")
         return outcome.value.value
 
-    pair_matcher = make_execution_pair_matcher(_cost)
+    pair_matcher = make_execution_pair_matcher(
+        _cost,
+        verify_symmetry=rp_expr_adapter is not None,
+    )
     return build_two_star_thread_matrix(input_executions, match_execution_pair=pair_matcher)
 
 
@@ -903,7 +919,10 @@ def match_thread_by_nsys_timeline(
             raise ValueError(outcome.error or "StructuralDiff failed")
         return outcome.value.value
 
-    pair_matcher = make_execution_pair_matcher(_cost)
+    pair_matcher = make_execution_pair_matcher(
+        _cost,
+        verify_symmetry=rp_expr_adapter is not None,
+    )
     return build_two_star_thread_matrix(input_executions, match_execution_pair=pair_matcher)
 
 

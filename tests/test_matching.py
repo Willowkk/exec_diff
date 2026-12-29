@@ -105,3 +105,12 @@ def test_equal_cost_assignment_is_stable_when_ab_is_swapped() -> None:
     direct_pairs = sorted((p.second, p.first) for p in direct)
     swapped_pairs = sorted((p.first, p.second) for p in swapped)
     assert direct_pairs == swapped_pairs
+
+
+def test_bipartite_matching_preserves_sub_scale_cost_difference() -> None:
+    costs = [[0.5, 0.5], [0.4999999999999, 0.5]]
+    outcome = bipartite_match(BipartiteMatchingInput([0, 1], [0, 1], costs))
+    assert outcome.is_ok, outcome.error
+    assert outcome.result is not None
+    assert {(p.left, p.right) for p in outcome.result.pairs} == {(0, 1), (1, 0)}
+    assert outcome.result.total_cost == pytest.approx(0.9999999999999)

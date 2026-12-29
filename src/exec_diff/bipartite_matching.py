@@ -500,4 +500,25 @@ def validate_bipartite_matching(
                 f"(optimal total_cost={opt_total!r})"
             )
 
+        transposed = BipartiteMatchingInput(
+            input_data.right_ids,
+            input_data.left_ids,
+            tuple(zip(*input_data.costs, strict=True)),
+        )
+        transposed_outcome = bipartite_match(transposed)
+        if not transposed_outcome.is_ok or transposed_outcome.result is None:
+            return BipartiteMatchingValidation.err(
+                transposed_outcome.error or "Failed to verify transposed matching"
+            )
+        transposed_result = transposed_outcome.result
+        transposed_total = transposed_result.total_cost
+        if len(transposed_result.pairs) != expected_card:
+            return BipartiteMatchingValidation.err(
+                "Transposed matching cardinality differs from the original assignment"
+            )
+        if abs(expected_total - transposed_total) > opt_tol:
+            return BipartiteMatchingValidation.err(
+                f"Transposed optimal cost {transposed_total!r} differs from {expected_total!r}"
+            )
+
     return BipartiteMatchingValidation.ok()

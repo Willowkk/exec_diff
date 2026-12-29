@@ -155,3 +155,11 @@ class TestScalarAndDotHelpers:
         # Negative weight rejected
         neg_w = dot_outcome([MetricValue.distance(0.2), MetricValue.distance(0.3)], [-0.5, 1.5])
         assert not neg_w.is_ok
+
+    def test_dot_normalizes_large_finite_weights_without_overflow(self) -> None:
+        outcome = dot_outcome(
+            [MetricValue.distance(0.2), MetricValue.distance(0.8)],
+            [1e308, 1e308],
+        )
+        assert outcome.is_ok, outcome.error
+        assert outcome.value == pytest.approx(0.5)

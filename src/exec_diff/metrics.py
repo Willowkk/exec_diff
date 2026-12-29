@@ -91,8 +91,11 @@ def structural_diff(
                 )
             normalized_seqs.append(tuple(seq))
 
-        resolved_adapter = adapter if adapter is not None else LixinqiRpExprAdapter()
-        multisets = resolved_adapter.sequences_to_multisets(normalized_seqs)
+        if adapter is None and all(not seq for seq in normalized_seqs):
+            multisets = [MultiSetFeature.empty() for _ in normalized_seqs]
+        else:
+            resolved_adapter = adapter if adapter is not None else LixinqiRpExprAdapter()
+            multisets = resolved_adapter.sequences_to_multisets(normalized_seqs)
         if len(multisets) != n:
             return MetricValueOutcome.err(
                 f"RpExprAdapter returned {len(multisets)} multisets for {n} input sequences"
@@ -163,11 +166,24 @@ def _extract_scalar_values(
     return values, expected_unit
 
 
+def _mean(values: Sequence[float]) -> float:
+    return math.fsum(value / len(values) for value in values)
+
+
+def _stddev(values: Sequence[float], mean: float) -> float:
+    deviations = [value - mean for value in values]
+    scale = max(abs(deviation) for deviation in deviations)
+    if scale == 0.0:
+        return 0.0
+    variance = math.fsum((deviation / scale) ** 2 for deviation in deviations) / len(values)
+    return scale * math.sqrt(variance)
+
+
 def scalar_mean(features: Sequence[ComparableFeature]) -> MetricValueOutcome:
     """Arithmetic mean of N >= 2 non-negative finite scalars (`smaller_is_better`)."""
     try:
         values, unit = _extract_scalar_values(features, metric_name="ScalarMean")
-        mean = math.fsum(values) / len(values)
+        mean = _mean(values)
         return MetricValueOutcome.ok(MetricValue.smaller_is_better(mean, unit=unit))
     except Exception as exc:
         return MetricValueOutcome.err(f"{type(exc).__name__}: {exc}")
@@ -177,9 +193,8 @@ def scalar_stddev(features: Sequence[ComparableFeature]) -> MetricValueOutcome:
     """Population standard deviation of N >= 2 non-negative finite scalars."""
     try:
         values, unit = _extract_scalar_values(features, metric_name="ScalarStddev")
-        mean = math.fsum(values) / len(values)
-        variance = math.fsum((v - mean) ** 2 for v in values) / len(values)
-        stddev = math.sqrt(max(0.0, variance))
+        mean = _mean(values)
+        stddev = _stddev(values, mean)
         return MetricValueOutcome.ok(MetricValue.smaller_is_better(stddev, unit=unit))
     except Exception as exc:
         return MetricValueOutcome.err(f"{type(exc).__name__}: {exc}")
@@ -189,11 +204,10 @@ def scalar_cv(features: Sequence[ComparableFeature]) -> MetricValueOutcome:
     """Coefficient of variation (population stddev / mean) of N >= 2 non-negative finite scalars."""
     try:
         values, _unit = _extract_scalar_values(features, metric_name="ScalarCV")
-        mean = math.fsum(values) / len(values)
+        mean = _mean(values)
         if mean == 0.0:
             return MetricValueOutcome.ok(MetricValue.smaller_is_better(0.0, unit=None))
-        variance = math.fsum((v - mean) ** 2 for v in values) / len(values)
-        stddev = math.sqrt(max(0.0, variance))
+        stddev = _stddev(values, mean)
         return MetricValueOutcome.ok(MetricValue.smaller_is_better(stddev / mean, unit=None))
     except Exception as exc:
         return MetricValueOutcome.err(f"{type(exc).__name__}: {exc}")
@@ -231,14 +245,13 @@ def summarize_metric_values(values: Sequence[MetricValue]) -> MetricStatistics:
             )
         nums.append(item.value)
 
-    mean_raw = math.fsum(nums) / n
+    mean_raw = _mean(nums)
     if tag in ("distance", "similarity"):
         if mean_raw < 0.0 and mean_raw > -1e-12:
             mean_raw = 0.0
         elif mean_raw > 1.0 and mean_raw < 1.0 + 1e-12:
             mean_raw = 1.0
-    variance = math.fsum((x - mean_raw) ** 2 for x in nums) / n
-    stddev = math.sqrt(max(0.0, variance))
+    stddev = _stddev(nums, mean_raw)
     if not math.isfinite(stddev):
         raise ValueError(f"SummarizeMetricValues produced non-finite stddev: {stddev!r}")
 
@@ -310,9 +323,7 @@ def dot_outcome(values: Sequence[MetricValue], weights: Sequence[float]) -> DotO
     scaled_weights = [weight / max_weight for weight in clean_weights]
     total_weight = math.fsum(scaled_weights)
     if not math.isfinite(total_weight) or total_weight <= 0.0:
-        return DotOutcome.err(
-            f"Dot weight normalization produced invalid sum {total_weight!r}"
-        )
+        return DotOutcome.err(f"Dot weight normalization produced invalid sum {total_weight!r}")
 
     try:
         result = math.fsum(

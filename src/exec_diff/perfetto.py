@@ -192,10 +192,22 @@ def export_perfetto_comparison(
     min_visual_dur_us: float = 20.0,
 ) -> PerfettoExportSummary:
     """Export paired A and B traces into a dual-track Perfetto `.json.gz`."""
+    if (zoom_start_idx is None) != (zoom_count is None):
+        raise ValueError("zoom_start_idx and zoom_count must be provided together")
+    if zoom_start_idx is not None:
+        if (
+            not isinstance(zoom_start_idx, int)
+            or isinstance(zoom_start_idx, bool)
+            or zoom_start_idx < 0
+        ):
+            raise ValueError("zoom_start_idx must be a non-negative integer")
+        if not isinstance(zoom_count, int) or isinstance(zoom_count, bool) or zoom_count <= 0:
+            raise ValueError("zoom_count must be a positive integer")
+
     ev_a = _load_timed_canonical_events(trace_a_path)
     ev_b = _load_timed_canonical_events(trace_b_path)
 
-    if zoom_start_idx is not None and zoom_count is not None and zoom_count > 0:
+    if zoom_start_idx is not None and zoom_count is not None:
         end_idx = zoom_start_idx + zoom_count
         ev_a = ev_a[zoom_start_idx:end_idx]
         ev_b = ev_b[zoom_start_idx:end_idx]

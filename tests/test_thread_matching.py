@@ -252,3 +252,14 @@ class TestTwoStarThreadMatching:
         assert rev.unmatched_first == ()
         assert rev.unmatched_second == ((1, 2),)
         assert ExecutionPairIndices(0, 1).to_key() == "0:1"
+
+    def test_custom_asymmetric_thread_cost_rejected(self) -> None:
+        r0 = _exec({(1, 1): ["a"]})
+        r1 = _exec({(2, 1): ["b"]})
+
+        def asym_cost(_e1, t1, _e2, t2) -> float:
+            return 0.1 if t1 < t2 else 0.9
+
+        pair_matcher = make_execution_pair_matcher(asym_cost)
+        out = pair_matcher(Pair(r0, r1))
+        assert not out.is_ok and out.error is not None and "symmetric" in out.error

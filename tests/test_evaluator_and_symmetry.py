@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from fractions import Fraction
 
 import pytest
 
@@ -24,6 +25,7 @@ from exec_diff import (
     MetricValue,
     MetricValueOutcome,
     MultiExecution,
+    MultiSetFeature,
     NsysData,
     NsysRowId,
     Pair,
@@ -34,10 +36,12 @@ from exec_diff import (
     default_evaluator_methods,
     evaluate_exec_diff,
     evaluate_metric,
+    featurewise_gini,
     flatten_comparable_case,
     is_rp_expr_available,
     match_execution_by_stack_set,
     match_thread_by_stack_set,
+    structural_diff,
     unflatten_comparable_case,
 )
 
@@ -423,3 +427,173 @@ class TestEvaluateExecDiff:
         assert flat_u.data == ("u", "v")
         restored_u = unflatten_comparable_case([1, 2], flat_u.indexes)
         assert restored_u.as_thread_unmatched().as_pair() == Pair(1, 2)
+
+    @pytest.mark.skipif(not is_rp_expr_available(), reason="lixinqi/rp_expr not installed")
+    def test_exact_reference_three_run_two_thread_rational_case_and_swap(self) -> None:
+        p = "main -> input -> read_chunk"
+        q = "main -> input -> decode_chunk"
+        r = "main -> output -> encode_block"
+        s = "main -> output -> write_block"
+        t = "main -> output -> sync_block"
+        event_of = {
+            p: "read_chunk",
+            q: "decode_chunk",
+            r: "encode_block",
+            s: "write_block",
+            t: "sync_block",
+        }
+
+        def make_run(pid: int, inp: list[str], out: list[str]) -> ExecResult:
+            return _exec_multi(
+                {(pid, 1): inp, (pid, 2): out},
+                {(pid, 1): [event_of[x] for x in inp], (pid, 2): [event_of[x] for x in out]},
+            )
+
+        # Single-thread exact rational checks
+        sd_order = structural_diff(([p, q, p, q], [p, p, q, q]))
+        assert sd_order.is_ok and sd_order.value is not None
+        assert math.isclose(sd_order.value.value, float(Fraction(7, 15)), abs_tol=1e-12)
+
+        gini_out = featurewise_gini(
+            [
+                MultiSetFeature.from_counts({r: 2, s: 2}),
+                MultiSetFeature.from_counts({r: 2, s: 1, t: 1}),
+            ]
+        )
+        assert gini_out.is_ok and gini_out.value is not None
+        assert math.isclose(gini_out.value.value, float(Fraction(4, 9)), abs_tol=1e-12)
+
+        sd_out = structural_diff(([r, s, r, s], [r, s, r, t]))
+        assert sd_out.is_ok and sd_out.value is not None
+        assert math.isclose(sd_out.value.value, float(Fraction(8, 15)), abs_tol=1e-12)
+
+        a_runs = [
+            make_run(101, [p, q, p, q], [r, s, r, s]),
+            make_run(102, [p, p, q, q], [r, s, r, s]),
+            make_run(103, [p, q, p, q], [r, s, r, s]),
+        ]
+        b_runs = [
+            make_run(201, [p, q, p, q], [r, s, r, t]),
+            make_run(202, [p, q, p, q], [r, s, r, s]),
+            make_run(203, [p, p, q, q], [r, s, r, s]),
+        ]
+        multi = MultiExecution(a=a_runs, b=b_runs)
+        spec = EvaluatorSpec(
+            metric_ids=[
+                "callwatch_stack_distance",
+                "callwatch_call_order_distance",
+                "nsys_structure_distance",
+            ],
+            weights=[1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0],
+        )
+        methods = default_evaluator_methods(
+            thread_matcher="MatchThreadByStackSet",
+            execution_matcher="MatchExecutionByStackSeq",
+        )
+
+        out = evaluate_exec_diff(multi, spec, methods)
+        assert out.is_ok and out.report is not None
+        rep = out.report
+        assert rep.matched_threads.a_star.center_execution_index == 0
+        assert rep.matched_threads.b_star.center_execution_index == 1
+        assert rep.matched_threads.num_columns == 2
+
+        expected_metrics = {
+            "callwatch_stack_distance": (Fraction(0), Fraction(4, 27), Fraction(2, 27)),
+            "callwatch_call_order_distance": (Fraction(7, 45), Fraction(1, 3), Fraction(4, 45)),
+            "nsys_structure_distance": (Fraction(7, 45), Fraction(1, 3), Fraction(4, 45)),
+        }
+        for mid, (exp_a, exp_b, exp_ab) in expected_metrics.items():
+            m = rep.metrics[mid]
+            assert math.isclose(m.a_value.value, float(exp_a), abs_tol=1e-12)
+            assert math.isclose(m.b_value.value, float(exp_b), abs_tol=1e-12)
+            assert math.isclose(m.ab_value.value, float(exp_ab), abs_tol=1e-12)
+
+        assert math.isclose(rep.total_scores.a_total_score, float(Fraction(14, 135)), abs_tol=1e-12)
+        assert math.isclose(rep.total_scores.b_total_score, float(Fraction(22, 81)), abs_tol=1e-12)
+        assert math.isclose(
+            rep.total_scores.ab_total_score, float(Fraction(34, 405)), abs_tol=1e-12
+        )
+
+        out_sw = evaluate_exec_diff(multi.swapped(), spec, methods)
+        assert out_sw.is_ok and out_sw.report is not None
+        rep_sw = out_sw.report
+        assert rep_sw.matched_executions.assignment == rep.matched_executions.assignment.reversed()
+        assert math.isclose(
+            rep_sw.total_scores.a_total_score, rep.total_scores.b_total_score, abs_tol=1e-12
+        )
+        assert math.isclose(
+            rep_sw.total_scores.b_total_score, rep.total_scores.a_total_score, abs_tol=1e-12
+        )
+        assert math.isclose(
+            rep_sw.total_scores.ab_total_score, rep.total_scores.ab_total_score, abs_tol=1e-12
+        )
+
+    def test_shared_assignment_prevents_cherry_picking_conflicting_metrics(self) -> None:
+        # 2-run counterexample: m1 prefers diagonal (0,0),(1,1); m2 prefers cross (0,1),(1,0).
+        # Under ANY single shared assignment, equal-weight AB total must be 0.5 (never 0.0).
+        a = [
+            _exec_multi(
+                {(1, 1): ["m1_0"]},
+                extra={
+                    (1, 1): {
+                        "m1": ComparableFeature.int_feature(0),
+                        "m2": ComparableFeature.int_feature(0),
+                    }
+                },
+            ),
+            _exec_multi(
+                {(2, 1): ["m1_1"]},
+                extra={
+                    (2, 1): {
+                        "m1": ComparableFeature.int_feature(1),
+                        "m2": ComparableFeature.int_feature(1),
+                    }
+                },
+            ),
+        ]
+        b = [
+            _exec_multi(
+                {(3, 1): ["m1_0"]},
+                extra={
+                    (3, 1): {
+                        "m1": ComparableFeature.int_feature(0),
+                        "m2": ComparableFeature.int_feature(1),
+                    }
+                },
+            ),
+            _exec_multi(
+                {(4, 1): ["m1_1"]},
+                extra={
+                    (4, 1): {
+                        "m1": ComparableFeature.int_feature(1),
+                        "m2": ComparableFeature.int_feature(0),
+                    }
+                },
+            ),
+        ]
+
+        def indicator_dist(feats: Sequence[ComparableFeature]) -> MetricValueOutcome:
+            return MetricValueOutcome.ok(
+                MetricValue.distance(0.0 if feats[0].value == feats[1].value else 1.0)
+            )
+
+        methods = EvaluatorMethods(
+            {
+                "m1": MetricFunction(_extra_selector("m1"), indicator_dist),
+                "m2": MetricFunction(_extra_selector("m2"), indicator_dist),
+            },
+            thread_matcher="MatchThreadByStackSet",
+            execution_matcher="MatchExecutionByStackSet",
+        )
+        out = evaluate_exec_diff(
+            MultiExecution(a=a, b=b),
+            EvaluatorSpec(["m1", "m2"], [0.5, 0.5]),
+            methods,
+        )
+        assert out.is_ok and out.report is not None
+        rep = out.report
+        assert rep.metrics["m1"].matched_executions == rep.metrics["m2"].matched_executions
+        assert rep.metrics["m1"].ab_value == MetricValue.distance(0.0)
+        assert rep.metrics["m2"].ab_value == MetricValue.distance(1.0)
+        assert math.isclose(rep.total_scores.ab_total_score, 0.5, abs_tol=1e-12)

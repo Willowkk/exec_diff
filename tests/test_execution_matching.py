@@ -178,6 +178,14 @@ class TestExecutionMatching:
         out2 = build_execution_matrix(multi, tm, distance=out_of_range)
         assert not out2.is_ok and out2.error is not None and "out of [0, 1]" in out2.error
 
+        def asymmetric_dist(pair, _threads) -> MatchingDistanceOutcome:
+            tid_first = pair.first.candidate_thread_ids()[0][0]
+            tid_second = pair.second.candidate_thread_ids()[0][0]
+            return MatchingDistanceOutcome.ok(0.1 if tid_first < tid_second else 0.9)
+
+        out3 = build_execution_matrix(multi, tm, distance=asymmetric_dist)
+        assert not out3.is_ok and out3.error is not None and "symmetric" in out3.error
+
     def test_assign_executions_rejects_invalid_matrix(self) -> None:
         assert not assign_executions([]).is_ok
         assert not assign_executions([[]]).is_ok

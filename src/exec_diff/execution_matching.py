@@ -551,6 +551,7 @@ def build_execution_matrix(
     distance: ExecutionMatchingDistance,
     assign_executions_fn: AssignExecutionsFn = assign_executions,
     validate_matrix: ValidateMatchedExecutionsFn = validate_matched_executions,
+    verify_symmetry: bool = True,
 ) -> MatchedExecutionOutcome:
     """Build and validate the shared whole-row A/B assignment (`BuildExecutionMatrix`).
 
@@ -596,6 +597,38 @@ def build_execution_matrix(
                     return MatchedExecutionOutcome.err(
                         f"Execution matching distance[{i}][{j}]={fval!r} out of [0, 1]"
                     )
+
+                if verify_symmetry:
+                    reverse_pairs = tuple(
+                        Pair(first=tm.b[j][c], second=tm.a[i][c]) for c in range(k)
+                    )
+                    reverse_outcome = distance(
+                        Pair(first=input_executions.b[j], second=input_executions.a[i]),
+                        reverse_pairs,
+                    )
+                    if (
+                        not isinstance(reverse_outcome, MatchingDistanceOutcome)
+                        or not reverse_outcome.is_ok
+                        or reverse_outcome.distance is None
+                    ):
+                        reverse_err = (
+                            reverse_outcome.error
+                            if isinstance(reverse_outcome, MatchingDistanceOutcome)
+                            and reverse_outcome.error
+                            else f"Reverse execution distance failed at ({i}, {j})"
+                        )
+                        return MatchedExecutionOutcome.err(reverse_err)
+                    reverse_value = float(reverse_outcome.distance)
+                    if (
+                        not math.isfinite(reverse_value)
+                        or reverse_value < 0.0
+                        or reverse_value > 1.0
+                        or abs(fval - reverse_value) > _DIST_TOL
+                    ):
+                        return MatchedExecutionOutcome.err(
+                            f"Execution matching distance must be symmetric at ({i}, {j}): "
+                            f"{fval!r} vs {reverse_value!r}"
+                        )
                 row.append(fval)
             matching_costs.append(row)
 
@@ -764,6 +797,7 @@ def match_execution_by_stack_set(
         input_executions,
         matched_threads,
         distance=_row_distance_by_stack_set,
+        verify_symmetry=False,
     )
 
 
@@ -778,6 +812,7 @@ def match_execution_by_stack_seq(
         input_executions,
         matched_threads,
         distance=_make_row_distance_by_stack_seq(rp_expr_adapter),
+        verify_symmetry=rp_expr_adapter is not None,
     )
 
 
@@ -792,6 +827,7 @@ def match_execution_by_nsys_timeline(
         input_executions,
         matched_threads,
         distance=_make_row_distance_by_nsys_timeline(rp_expr_adapter),
+        verify_symmetry=rp_expr_adapter is not None,
     )
 
 

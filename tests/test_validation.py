@@ -91,6 +91,7 @@ class TestValidateEvaluationInputs:
             EvaluatorSpec(["callwatch_stack_distance", "nsys_structure_distance"], [0.0, 0.0]),
             EvaluatorSpec(["callwatch_stack_distance", "nsys_structure_distance"], [-0.2, 1.2]),
             EvaluatorSpec(["callwatch_stack_distance", "nsys_structure_distance"], [0.4, 0.4]),
+            EvaluatorSpec(["callwatch_stack_distance", "nsys_structure_distance"], [1e308, 1e308]),
             EvaluatorSpec(["callwatch_stack_distance"], [float("nan")]),
             EvaluatorSpec(["callwatch_stack_distance"], [float("inf")]),
             EvaluatorSpec(["unknown_metric"], [1.0]),
@@ -117,17 +118,19 @@ class TestValidateEvaluationInputs:
         assert "distance" in res_scalar.error
 
         # Similarity boundary rejected from ExecDiff
-        sim_methods = EvaluatorMethods(
+        similarity_methods = EvaluatorMethods(
             {
-                "sim_m": MetricFunction(
+                "similarity_m": MetricFunction(
                     feature_selector="CallwatchStackCounts",
                     calc_metric="FeaturewiseGini",
                     boundary=MetricBoundary.similarity(),
                 )
             }
         )
-        res_sim = validate_evaluation_inputs(result, EvaluatorSpec(["sim_m"], [1.0]), sim_methods)
-        assert not res_sim.is_ok
+        res_similarity = validate_evaluation_inputs(
+            result, EvaluatorSpec(["similarity_m"], [1.0]), similarity_methods
+        )
+        assert not res_similarity.is_ok
 
     def test_rejects_source_absence_for_candidate_thread(self) -> None:
         # Thread (1, 2) present in callwatch ONLY -> missing from nsys is a hard contract error!

@@ -155,9 +155,17 @@ def calculate_execution_distance(
             return ExecutionDistanceOutcome.err(
                 f"metric {metric_id!r}: ExecDiff requires unitless distance boundary"
             )
+        if boundary.empty_value.value != 0.0:
+            return ExecutionDistanceOutcome.err(
+                f"metric {metric_id!r}: distance empty_value must be 0"
+            )
         if boundary.unmatched_value is None or boundary.unmatched_value.tag != "distance":
             return ExecutionDistanceOutcome.err(
                 f"metric {metric_id!r}: ExecDiff requires distance unmatched_value"
+            )
+        if boundary.unmatched_value.value != 1.0 or boundary.unmatched_value.unit is not None:
+            return ExecutionDistanceOutcome.err(
+                f"metric {metric_id!r}: distance unmatched_value must be 1 and unitless"
             )
 
         unmatched_score = boundary.unmatched_value.value
@@ -441,7 +449,10 @@ def _resolve_thread_matcher(
         return outcome
 
     if thread_matcher_map is not None and name in thread_matcher_map:
-        return thread_matcher_map[name](result)
+        try:
+            return thread_matcher_map[name](result)
+        except Exception as exc:
+            return MatchedThreadOutcome.err(f"{type(exc).__name__}: {exc}")
     if name == "MatchThreadByStackSet":
         return match_thread_by_stack_set(result)
     if name == "MatchThreadByStackSeq":
@@ -480,7 +491,10 @@ def _resolve_execution_matcher(
         return outcome
 
     if execution_matcher_map is not None and name in execution_matcher_map:
-        return execution_matcher_map[name](result, matched_threads)
+        try:
+            return execution_matcher_map[name](result, matched_threads)
+        except Exception as exc:
+            return MatchedExecutionOutcome.err(f"{type(exc).__name__}: {exc}")
     if name == "MatchExecutionByStackSet":
         return match_execution_by_stack_set(result, matched_threads)
     if name == "MatchExecutionByStackSeq":

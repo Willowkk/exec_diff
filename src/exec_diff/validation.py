@@ -237,7 +237,10 @@ def validate_evaluation_inputs(
             )
         clean_weights.append(fweight)
 
-    weight_sum = math.fsum(clean_weights)
+    try:
+        weight_sum = math.fsum(clean_weights)
+    except OverflowError:
+        return ValidationResult.err("spec.weights sum is too large to represent as a finite float")
     if not math.isfinite(weight_sum) or not math.isclose(
         weight_sum, 1.0, rel_tol=0.0, abs_tol=WEIGHT_SUM_ABS_TOL
     ):

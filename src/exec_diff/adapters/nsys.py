@@ -942,13 +942,17 @@ def prepare_exec_result_from_files(
         cw_pids = {pid for pid, _tid in parsed_cw.per_thread if pid > 0}
         if len(cw_pids) == 1:
             candidate_pid = next(iter(cw_pids))
-            probe = load_nsys_data(
-                nsys_path,
-                mode=nsys_mode,
-                target_pid=candidate_pid,
-                rank_index=rank_index,
-            )
-            if probe.thread_timelines():
+            probe: NsysData | None
+            try:
+                probe = load_nsys_data(
+                    nsys_path,
+                    mode=nsys_mode,
+                    target_pid=candidate_pid,
+                    rank_index=rank_index,
+                )
+            except ValueError:
+                probe = None
+            if probe is not None and probe.thread_timelines():
                 nsys_data = probe
             else:
                 nsys_data = load_nsys_data(

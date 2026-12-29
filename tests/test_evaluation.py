@@ -49,6 +49,9 @@ def test_all_intra_pairs_and_shared_assignment_mean() -> None:
         ExecutionPairIndices(0, 2),
         ExecutionPairIndices(1, 2),
     }
+    serialized_metric = outcome.report.to_dict()["metrics"]["callwatch_stack_distance"]
+    assert "matched_threads" in serialized_metric
+    assert "matched_executions" in serialized_metric
 
 
 def test_missing_thread_differs_from_genuine_empty_thread() -> None:
