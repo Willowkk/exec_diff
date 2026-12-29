@@ -29,7 +29,7 @@ from .execution_data import (
 )
 from .metric_types import MultiSetFeature
 from .metrics import featurewise_gini, structural_diff
-from .rp_expr_adapter import RpExprAdapter
+from .rp_expr_adapter import LixinqiRpExprAdapter, RpExprAdapter
 from .thread_matching import ExecutionPairIndices, MatchedThreadMatrix
 
 T = TypeVar("T")
@@ -808,11 +808,14 @@ def match_execution_by_stack_seq(
     rp_expr_adapter: RpExprAdapter | None = None,
 ) -> MatchedExecutionOutcome:
     """Built-in matcher `MatchExecutionByStackSeq`: StructuralDiff over aligned stack seqs."""
+    is_custom_adapter = rp_expr_adapter is not None and not isinstance(
+        rp_expr_adapter, LixinqiRpExprAdapter
+    )
     return build_execution_matrix(
         input_executions,
         matched_threads,
         distance=_make_row_distance_by_stack_seq(rp_expr_adapter),
-        verify_symmetry=rp_expr_adapter is not None,
+        verify_symmetry=is_custom_adapter,
     )
 
 
@@ -823,11 +826,14 @@ def match_execution_by_nsys_timeline(
     rp_expr_adapter: RpExprAdapter | None = None,
 ) -> MatchedExecutionOutcome:
     """Built-in matcher `MatchExecutionByNsysTimeline`: StructuralDiff over aligned nsys rows."""
+    is_custom_adapter = rp_expr_adapter is not None and not isinstance(
+        rp_expr_adapter, LixinqiRpExprAdapter
+    )
     return build_execution_matrix(
         input_executions,
         matched_threads,
         distance=_make_row_distance_by_nsys_timeline(rp_expr_adapter),
-        verify_symmetry=rp_expr_adapter is not None,
+        verify_symmetry=is_custom_adapter,
     )
 
 

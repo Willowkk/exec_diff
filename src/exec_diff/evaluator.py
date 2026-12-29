@@ -49,7 +49,7 @@ from .metric_types import (
 )
 from .metrics import featurewise_gini, structural_diff, weighted_metric_sum
 from .registry import EvaluatorMethods, resolve_thread_feature_selector
-from .rp_expr_adapter import RpExprAdapter
+from .rp_expr_adapter import LixinqiRpExprAdapter, RpExprAdapter
 from .thread_matching import (
     DEFAULT_THREAD_MATCHER_NAME,
     CustomMatcher,
@@ -526,11 +526,16 @@ def evaluate_exec_diff(
     if not validation.is_ok:
         return EvaluationOutcome.err(validation.error or "Input validation failed")
 
+    # Share one canonical-key cached adapter across thread/execution matching and scoring.
+    resolved_adapter: RpExprAdapter = (
+        rp_expr_adapter if rp_expr_adapter is not None else LixinqiRpExprAdapter()
+    )
+
     thread_outcome = _resolve_thread_matcher(
         methods.thread_matcher,
         result,
         thread_matcher_map=thread_matcher_map,
-        rp_expr_adapter=rp_expr_adapter,
+        rp_expr_adapter=resolved_adapter,
     )
     if not thread_outcome.is_ok or thread_outcome.matrix is None:
         return EvaluationOutcome.err(thread_outcome.error or "Thread matching failed")
@@ -545,7 +550,7 @@ def evaluate_exec_diff(
         result,
         matched_threads,
         execution_matcher_map=execution_matcher_map,
-        rp_expr_adapter=rp_expr_adapter,
+        rp_expr_adapter=resolved_adapter,
     )
     if not exec_outcome.is_ok or exec_outcome.matrix is None:
         return EvaluationOutcome.err(exec_outcome.error or "Execution matching failed")
@@ -563,7 +568,7 @@ def evaluate_exec_diff(
             matched_executions=matched_executions,
             metric_id=metric_id,
             method=methods[metric_id],
-            rp_expr_adapter=rp_expr_adapter,
+            rp_expr_adapter=resolved_adapter,
         )
         if not m_outcome.is_ok or m_outcome.computation is None:
             return EvaluationOutcome.err(

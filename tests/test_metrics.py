@@ -8,6 +8,7 @@ import pytest
 
 from exec_diff import (
     ComparableFeature,
+    LixinqiRpExprAdapter,
     MetricValue,
     MultiSetFeature,
     dot,
@@ -91,6 +92,25 @@ class TestStructuralDiff:
         o_diff = structural_diff((s1, s2))
         assert o_same.is_ok and o_same.value == MetricValue.distance(0.0)
         assert o_diff.is_ok and o_diff.value is not None and o_diff.value.value > 0.0
+
+    def test_reflexivity_and_adapter_canonical_cache(self) -> None:
+        # Identical long sequences must always yield exact distance 0.0 (reflexivity),
+        # while invalid element types (bool) are still rejected even on identical inputs.
+        long_seq = tuple(f"op_{(i * 7 + i // 3) % 5}" for i in range(150))
+        same = structural_diff((long_seq, long_seq))
+        assert same.is_ok and same.value == MetricValue.distance(0.0)
+
+        bad_identical = structural_diff(((True,), (True,)))
+        assert not bad_identical.is_ok
+
+        # Canonical LRU cache reuses the exact folding for reversed/repeated pairs.
+        adapter = LixinqiRpExprAdapter(cache_size=8)
+        s1 = ("a", "b", "a", "b", "c")
+        s2 = ("a", "a", "b", "b", "c")
+        r1 = structural_diff((s1, s2), adapter=adapter)
+        r2 = structural_diff((s2, s1), adapter=adapter)
+        assert r1.is_ok and r2.is_ok and r1.value == r2.value
+        assert len(adapter._cache) == 1
 
 
 class TestScalarAndDotHelpers:

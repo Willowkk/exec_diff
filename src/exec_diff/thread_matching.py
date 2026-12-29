@@ -22,7 +22,7 @@ from .execution_data import (
 )
 from .metric_types import MultiSetFeature
 from .metrics import featurewise_gini, structural_diff
-from .rp_expr_adapter import RpExprAdapter
+from .rp_expr_adapter import LixinqiRpExprAdapter, RpExprAdapter
 
 _DIST_TOL = 1e-12
 
@@ -892,9 +892,12 @@ def match_thread_by_stack_seq(
             raise ValueError(outcome.error or "StructuralDiff failed")
         return outcome.value.value
 
+    is_custom_adapter = rp_expr_adapter is not None and not isinstance(
+        rp_expr_adapter, LixinqiRpExprAdapter
+    )
     pair_matcher = make_execution_pair_matcher(
         _cost,
-        verify_symmetry=rp_expr_adapter is not None,
+        verify_symmetry=is_custom_adapter,
     )
     return build_two_star_thread_matrix(input_executions, match_execution_pair=pair_matcher)
 
@@ -919,9 +922,12 @@ def match_thread_by_nsys_timeline(
             raise ValueError(outcome.error or "StructuralDiff failed")
         return outcome.value.value
 
+    is_custom_adapter = rp_expr_adapter is not None and not isinstance(
+        rp_expr_adapter, LixinqiRpExprAdapter
+    )
     pair_matcher = make_execution_pair_matcher(
         _cost,
-        verify_symmetry=rp_expr_adapter is not None,
+        verify_symmetry=is_custom_adapter,
     )
     return build_two_star_thread_matrix(input_executions, match_execution_pair=pair_matcher)
 

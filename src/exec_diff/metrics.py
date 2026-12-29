@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 
-from .execution_data import ElementT, is_strict_int, is_strict_number
+from .execution_data import ElementT, is_strict_int, is_strict_number, is_valid_element
 from .metric_types import (
     VALID_METRIC_VALUE_TAGS,
     ComparableFeature,
@@ -17,7 +17,12 @@ from .metric_types import (
     MultiSetFeature,
     SeqFeature,
 )
-from .rp_expr_adapter import LixinqiRpExprAdapter, RpExprAdapter
+from .rp_expr_adapter import (
+    RP_EXPR_INSTALL_HINT,
+    LixinqiRpExprAdapter,
+    RpExprAdapter,
+    is_rp_expr_available,
+)
 
 
 def featurewise_gini(features: Sequence[MultiSetFeature[ElementT]]) -> MetricValueOutcome:
@@ -91,8 +96,24 @@ def structural_diff(
                 )
             normalized_seqs.append(tuple(seq))
 
-        if adapter is None and all(not seq for seq in normalized_seqs):
+        is_default_adapter = adapter is None or isinstance(adapter, LixinqiRpExprAdapter)
+        if is_default_adapter and all(not seq for seq in normalized_seqs):
             multisets = [MultiSetFeature.empty() for _ in normalized_seqs]
+        elif (
+            is_default_adapter
+            and gini is featurewise_gini
+            and all(seq == normalized_seqs[0] for seq in normalized_seqs)
+        ):
+            for seq_idx, seq in enumerate(normalized_seqs):
+                for elem_idx, elem in enumerate(seq):
+                    if not is_valid_element(elem):
+                        return MetricValueOutcome.err(
+                            f"TypeError: Sequence {seq_idx} element {elem_idx} must be str or int "
+                            f"(not bool), got {type(elem).__name__}"
+                        )
+            if not is_rp_expr_available():
+                return MetricValueOutcome.err(f"RpExprUnavailableError: {RP_EXPR_INSTALL_HINT}")
+            return MetricValueOutcome.ok(MetricValue.distance(0.0))
         else:
             resolved_adapter = adapter if adapter is not None else LixinqiRpExprAdapter()
             multisets = resolved_adapter.sequences_to_multisets(normalized_seqs)

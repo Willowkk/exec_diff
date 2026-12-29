@@ -7,11 +7,18 @@ sequence positions, guaranteeing exact permutation and A/B swap symmetry.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from .execution_data import ElementT, is_valid_element
 from .metric_types import MultiSetFeature, SeqFeature
+
+RP_EXPR_INSTALL_HINT = (
+    "StructuralDiff requires `lixinqi/rp_expr` "
+    "(install optional extra `rp-expr`: "
+    "`pip install 'rp-expr @ git+https://github.com/lixinqi/rp_expr.git'`)"
+)
 
 
 class RpExprUnavailableError(RuntimeError):
@@ -72,9 +79,15 @@ class LixinqiRpExprAdapter:
         *,
         window_size: int = 8,
         fold_policy: str = "default",
+        cache_size: int = 256,
     ) -> None:
         self.window_size = window_size
         self.fold_policy = fold_policy
+        self.cache_size = max(0, int(cache_size))
+        self._cache: OrderedDict[
+            tuple[tuple[int, ...], ...],
+            tuple[dict[int, int], ...],
+        ] = OrderedDict()
 
     def sequences_to_multisets(
         self,
@@ -83,11 +96,7 @@ class LixinqiRpExprAdapter:
         try:
             from rp_expr import RpExprParser, get_unique_symbols_in_lets
         except ImportError as exc:
-            raise RpExprUnavailableError(
-                "StructuralDiff requires `lixinqi/rp_expr` "
-                "(install optional extra `rp-expr`: "
-                "`pip install 'rp-expr @ git+https://github.com/lixinqi/rp_expr.git'`)"
-            ) from exc
+            raise RpExprUnavailableError(RP_EXPR_INSTALL_HINT) from exc
 
         encoded_all = _encode_with_canonical_shared_vocab(sequences)
         non_empty_indices = [idx for idx, seq in enumerate(encoded_all) if len(seq) > 0]
@@ -101,29 +110,45 @@ class LixinqiRpExprAdapter:
         )
         canonical_seqs = [entry[0] for entry in ordered_entries]
 
-        parser = RpExprParser(window_size=self.window_size, fold_policy=self.fold_policy)
-        expr, _token_id2primitive_id = parser(canonical_seqs)
-        per_body_dicts = get_unique_symbols_in_lets(expr)
+        cache_key: tuple[tuple[int, ...], ...] | None = None
+        cached_dicts: tuple[dict[int, int], ...] | None = None
+        if self.cache_size > 0:
+            cache_key = tuple(tuple(seq) for seq in canonical_seqs)
+            cached_dicts = self._cache.get(cache_key)
+            if cached_dicts is not None:
+                self._cache.move_to_end(cache_key)
 
-        if not isinstance(per_body_dicts, list) or not all(
-            isinstance(item, Mapping) for item in per_body_dicts
-        ):
-            raise RuntimeError(
-                "Incompatible `rp_expr.get_unique_symbols_in_lets` return type: expected "
-                "list[dict[TokenId, int]] (lixinqi/rp_expr >= 2433e655), "
-                f"got {type(per_body_dicts).__name__}"
+        if cached_dicts is None:
+            parser = RpExprParser(window_size=self.window_size, fold_policy=self.fold_policy)
+            expr, _token_id2primitive_id = parser(canonical_seqs)
+            per_body_dicts = get_unique_symbols_in_lets(expr)
+
+            if not isinstance(per_body_dicts, list) or not all(
+                isinstance(item, Mapping) for item in per_body_dicts
+            ):
+                raise RuntimeError(
+                    "Incompatible `rp_expr.get_unique_symbols_in_lets` return type: expected "
+                    "list[dict[TokenId, int]] (lixinqi/rp_expr >= 2433e655), "
+                    f"got {type(per_body_dicts).__name__}"
+                )
+            if len(per_body_dicts) != len(canonical_seqs):
+                raise RuntimeError(
+                    f"rp_expr returned mismatched body count: expected {len(canonical_seqs)}, "
+                    f"got {len(per_body_dicts)}"
+                )
+
+            cached_dicts = tuple(
+                {int(tok): int(cnt) for tok, cnt in raw_counts.items()}
+                for raw_counts in per_body_dicts
             )
-        if len(per_body_dicts) != len(canonical_seqs):
-            raise RuntimeError(
-                f"rp_expr returned mismatched body count: expected {len(canonical_seqs)}, "
-                f"got {len(per_body_dicts)}"
-            )
+            if cache_key is not None:
+                self._cache[cache_key] = cached_dicts
+                if len(self._cache) > self.cache_size:
+                    self._cache.popitem(last=False)
 
         result: list[MultiSetFeature[int]] = [MultiSetFeature(elem2counts={}) for _ in sequences]
         for body_pos, (_encoded_seq, orig_idx) in enumerate(ordered_entries):
-            raw_counts = per_body_dicts[body_pos]
-            clean_counts = {int(tok): int(cnt) for tok, cnt in raw_counts.items()}
-            result[orig_idx] = MultiSetFeature(elem2counts=clean_counts)
+            result[orig_idx] = MultiSetFeature(elem2counts=dict(cached_dicts[body_pos]))
 
         return result
 
