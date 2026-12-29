@@ -112,6 +112,19 @@ class TestStructuralDiff:
         assert r1.is_ok and r2.is_ok and r1.value == r2.value
         assert len(adapter._cache) == 1
 
+    def test_upstream_rp_expr_int64_native_reflexivity_without_fast_path(self) -> None:
+        # Directly invoke LixinqiRpExprAdapter (bypassing structural_diff's identical fast path)
+        # to verify upstream lixinqi/rp_expr >= f17de53f natively yields 0.0 on the minimal
+        # 10-element ARM64 1-ULP reproducer and on longer identical sequences.
+        adapter = LixinqiRpExprAdapter(cache_size=0)
+        for seq in (
+            (3, 1, 1, 3, 4, 1, 4, 4, 2, 0),
+            tuple(f"op_{(i * 7 + i // 3) % 5}" for i in range(150)),
+        ):
+            multisets = adapter.sequences_to_multisets((seq, seq))
+            outcome = featurewise_gini(multisets)
+            assert outcome.is_ok and outcome.value == MetricValue.distance(0.0)
+
 
 class TestScalarAndDotHelpers:
     def test_scalar_stats_and_summarize(self) -> None:

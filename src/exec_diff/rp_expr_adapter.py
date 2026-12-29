@@ -61,7 +61,7 @@ def _encode_with_canonical_shared_vocab(
 
 
 class LixinqiRpExprAdapter:
-    """Adapter delegating to `lixinqi/rp_expr` (`2433e655+`).
+    """Adapter delegating to `lixinqi/rp_expr` (`f17de53f+`, deterministic int64 conv1d).
 
     Contract:
       - Canonical unified Primitive ID vocabulary across all sequences in a call.
@@ -128,7 +128,7 @@ class LixinqiRpExprAdapter:
             ):
                 raise RuntimeError(
                     "Incompatible `rp_expr.get_unique_symbols_in_lets` return type: expected "
-                    "list[dict[TokenId, int]] (lixinqi/rp_expr >= 2433e655), "
+                    "list[dict[TokenId, int]] (lixinqi/rp_expr >= f17de53f), "
                     f"got {type(per_body_dicts).__name__}"
                 )
             if len(per_body_dicts) != len(canonical_seqs):

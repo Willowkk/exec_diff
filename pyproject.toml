@@ -12,7 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 rp-expr = [
-    "rp-expr @ git+https://github.com/lixinqi/rp_expr.git@2433e6553d2d6133d18c15eb533736ce6dd0952d",
+    "rp-expr @ git+https://github.com/lixinqi/rp_expr.git@f17de53f4394a8b207d375e69e5ada4249ebb528",
 ]
 dev = [
     "pytest>=8.0",
